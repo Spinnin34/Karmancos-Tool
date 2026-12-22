@@ -37,3 +37,14 @@ Antes de publicarlo, revisa las licencias: FFmpeg (con x264) y Pandoc son GPL.
 - «Unir en PDF» junta todos los archivos compatibles en `unido.pdf`.
 - Se pueden soltar carpetas enteras.
 - Atajos: `O` elegir, `/` buscar formato, `S` intercambiar, `Enter` convertir o descargar, `Esc` inicio.
+
+## Despliegue en Pterodactyl
+
+Se usa el egg [GitHub Auto Deploy con Bun](https://github.com/Spinnin34/ptero-bun-deploy)
+con la rama `main`, el comando de compilación predeterminado y
+`bash scripts/ptero.sh` como comando de inicio. El repositorio es público.
+
+Cada 30 segundos se consulta GitHub. Si hay una revisión nueva, se descarga,
+se compila y se reinicia el proceso de Tool dentro del contenedor. Varios
+pushes seguidos pueden agruparse en una sola actualización. La consola
+muestra el commit activo junto a `watching main`.
