@@ -9,7 +9,7 @@ if (dev) {
 const root = import.meta.dir + "/dist";
 const server = Bun.serve({
   port: Number(process.env.PORT ?? 4321),
-  hostname: "localhost",
+  hostname: !dev && process.env.SERVER_PORT ? "0.0.0.0" : "localhost",
   async fetch(req) {
     const p = decodeURIComponent(new URL(req.url).pathname);
     if (p.includes("..") || p.includes("\\")) return new Response("No encontrado", { status: 404 });
@@ -19,4 +19,4 @@ const server = Bun.serve({
     return new Response(f, { headers: { "Cache-Control": !dev && p.startsWith("/vendor/") ? "public, max-age=604800" : "no-cache", "X-Content-Type-Options": "nosniff" } });
   },
 });
-console.log(`Tool en http://localhost:${server.port}`);
+console.log(`Tool en http://${server.hostname}:${server.port}`);
