@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Tool: convertir formatos</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="Convierte documentos, imágenes, vídeo, audio y más sin subir tus archivos a ningún servidor.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="/favicon.png">
+<link rel="preload" href="/tektur.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<canvas id="stage" aria-hidden="true"></canvas>
+<header>
+  <button class="brand" id="home" aria-label="Tool, volver al inicio"><svg viewBox="0 0 66 20" aria-hidden="true" shape-rendering="crispEdges"><path d="M0 0h5v4h-5zM5 0h5v4h-5zM10 0h5v4h-5zM5 4h5v4h-5zM5 8h5v4h-5zM5 12h5v4h-5zM5 16h5v4h-5zM17 0h5v4h-5zM22 0h5v4h-5zM27 0h5v4h-5zM17 4h5v4h-5zM27 4h5v4h-5zM17 8h5v4h-5zM27 8h5v4h-5zM17 12h5v4h-5zM27 12h5v4h-5zM17 16h5v4h-5zM22 16h5v4h-5zM27 16h5v4h-5zM34 0h5v4h-5zM39 0h5v4h-5zM44 0h5v4h-5zM34 4h5v4h-5zM44 4h5v4h-5zM34 8h5v4h-5zM44 8h5v4h-5zM34 12h5v4h-5zM44 12h5v4h-5zM34 16h5v4h-5zM39 16h5v4h-5zM44 16h5v4h-5zM51 0h5v4h-5zM51 4h5v4h-5zM51 8h5v4h-5zM51 12h5v4h-5zM51 16h5v4h-5zM56 16h5v4h-5zM61 16h5v4h-5z"/></svg></button>
+  <nav aria-label="Herramientas"><button class="tool" id="home2" aria-current="page" title="Volver al inicio (Esc)">Convertir</button><span class="soon">Más herramientas pronto</span></nav>
+  <p class="count"><b id="count">0</b> conversiones</p>
+</header>
+<main>
+  <h1 class="sr">Convertir formatos de archivo</h1>
+  <section class="pair" aria-label="Formatos">
+    <button id="a" class="word"><span class="area"></span><span class="cap"><span class="k">De</span> <b></b> <i></i></span></button>
+    <div class="mid">
+      <button id="swap" aria-label="Intercambiar formatos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5h17M16.5 4l3.5 3.5-3.5 3.5M21 16.5H4M7.5 13L4 16.5 7.5 20"/></svg></button>
+      <output id="pct" hidden></output>
+    </div>
+    <button id="b" class="word"><span class="area"></span><span class="cap"><span class="k">A</span> <b></b> <i></i></span></button>
+  </section>
+  <section id="dock" aria-live="polite">
+    <div class="idle">
+      <div class="cta"><div class="two"><button class="solid big" id="pick" title="Elegir archivos (O)">Elegir archivos</button><button id="resume" hidden></button></div>
+        <p>O suéltalos en cualquier parte.<br>Se convierten en tu equipo, sin subirse a internet.</p></div>
+      <ul id="cats" aria-label="Tipos de archivo"></ul>
+      <p class="sig">Powered by <b>Karmancos</b></p>
+    </div>
+    <div class="work">
+      <ul id="list"></ul>
+      <div class="bar">
+        <div class="pager" id="lpager"><button aria-label="Archivos anteriores">‹</button><span></span><button aria-label="Archivos siguientes">›</button></div>
+        <button id="more">Añadir</button><button id="opts" aria-expanded="false" aria-controls="panel">Ajustes</button><button id="clear">Vaciar</button><button id="join" hidden>Unir en PDF</button>
+        <span class="gap"></span><button class="solid" id="go"></button>
+      </div>
+      <form id="panel" hidden>
+        <label for="q">Calidad <output id="qv">85</output></label><input id="q" type="range" min="10" max="100" step="5" value="85">
+        <label for="mx">Tamaño máximo</label>
+        <select id="mx"><option value="0">Original</option><option value="3840">3840 px</option><option value="1920">1920 px</option><option value="1280">1280 px</option><option value="854">854 px</option><option value="512">512 px</option></select>
+        <p>La calidad afecta a imagen, vídeo y audio. El tamaño limita el lado mayor.</p>
+      </form>
+    </div>
+  </section>
+</main>
+<dialog id="picker" aria-labelledby="ptitle">
+  <div class="ph"><h2 id="ptitle"></h2><input id="ps" type="search" placeholder="Buscar formato" aria-label="Buscar formato" autocomplete="off" spellcheck="false"><button id="px" aria-label="Cerrar">Cerrar</button></div>
+  <div class="tabs" id="tabs" role="group" aria-label="Filtrar por tipo"></div>
+  <div class="grid" id="grid"></div>
+  <div class="pager" id="ppager"><button aria-label="Página anterior">‹</button><span></span><button aria-label="Página siguiente">›</button></div>
+</dialog>
+<dialog id="view" aria-labelledby="vtitle">
+  <div class="vh"><h2 id="vtitle"></h2><button id="vx">Cerrar</button></div>
+  <div class="vm"><div id="vbox"></div><input id="cut" type="range" min="0" max="100" value="50" aria-label="Comparar original y resultado" hidden></div>
+  <div class="pager" id="vpager"><button aria-label="Resultado anterior">‹</button><span></span><button aria-label="Resultado siguiente">›</button></div>
+</dialog>
+<input type="file" id="file" multiple hidden>
+<div id="flood" hidden></div>
+<p id="toast" role="status"></p>
+<script type="module" src="/main.js"></script>
+</body>
+</html>
