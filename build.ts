@@ -15,7 +15,7 @@ export async function build({ clean = true, bench = false } = {}) {
   await mkdir("dist/vendor/fonts", { recursive: true });
   const copy = (a: string, b: string) => cp(a, "dist/" + b, { recursive: true });
   await Promise.all([
-    copy("src/index.html", "index.html"), copy("src/style.css", "style.css"), copy("src/favicon.svg", "favicon.svg"), copy("src/favicon.png", "favicon.png"), ...(bench ? [copy("tests/bench.html", "bench.html")] : []),
+    copy("src/index.html", "index.html"), copy("src/style.css", "style.css"), copy("src/favicon.svg", "favicon.svg"), copy("src/favicon.png", "favicon.png"), copy("src/apple-touch-icon.png", "apple-touch-icon.png"), ...(bench ? [copy("tests/bench.html", "bench.html")] : []),
     copy(nm + "@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2", "archivo.woff2"),
     copy(nm + "@fontsource-variable/tektur/files/tektur-latin-wdth-normal.woff2", "tektur.woff2"),
     copy(nm + "@imagemagick/magick-wasm/dist/x86/magick.wasm", "vendor/magick.wasm"),
