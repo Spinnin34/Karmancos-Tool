@@ -18,5 +18,6 @@ Web de herramientas en el navegador, empezando por un convertidor de formatos. D
 
 - Solo dos colores: rojo `#ff0a14` y negro `#000`.
 - La página no tiene scroll, tampoco en móvil.
-- Letras y píxeles cuadrados, sin curvas.
+- Tipografía Archivo en toda la interfaz. Solo las letras grandes de píxeles son angulares (Tektur), con esquinas suaves.
+- Los píxeles se mueven con física: vuelan sueltos, dejan estela y orbitan el cursor al arrastrar.
 - Sin sonidos ni ondas expansivas.

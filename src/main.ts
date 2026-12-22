@@ -77,7 +77,7 @@ function invert(on: boolean, el: Element = B) {
 }
 
 // ---------- cola ----------
-function add(files: Iterable<File>) {
+function add(files: Iterable<File>, x = innerWidth / 2, y = innerHeight * 0.4) {
   const fresh = [...files].map((file): Item => {
     const f = detect(file.name), t = f && (chosen && route(f, to) ? to : suggest(f));
     return { id: ++uid, file, from: f, to: t || "", state: f ? "ready" : "err", p: 0, real: false, outs: [], msg: f ? "" : "Formato no reconocido" };
@@ -87,7 +87,7 @@ function add(files: Iterable<File>) {
   if (!items.length) lpage = 0;
   const first = items.length; items.push(...fresh); sel = first; lpage = 1e9;
   invert(false); body.classList.add("has");
-  stage.progress(0, true); pair(); draw(); stage.sweep();
+  stage.progress(0, true); pair(); draw(); stage.burst(x, y);
 }
 const ROW = 44;
 function draw() {
@@ -171,9 +171,12 @@ async function join() {
     }
   } catch (e: any) { if (!stop) toast(String(e?.message ?? e)); }
   stage.hot = false; pct.textContent = ""; pct.hidden = true;
-  if (ok) { stage.progress(1); await new Promise(r => setTimeout(r, 1500)); }
+  if (ok) { stage.progress(1); finale(); await new Promise(r => setTimeout(r, 1500)); }
   busy = false; stage.progress(items[sel]?.state === "done" ? 1 : 0); pair(); if (items.length) draw();
 }
+/** Al terminar, los píxeles saltan y vuelven a formar la palabra. */
+function finale() { const r = B.getBoundingClientRect(); stage.burst(r.left + r.width / 2, r.top + r.height / 2, 30); }
+
 async function start(todo = items.filter(i => i.state === "ready")) {
   if (busy || !todo.length) return;
   busy = true; stop = false; panel.hidden = true; pct.hidden = false; invert(false);
@@ -198,7 +201,7 @@ async function start(todo = items.filter(i => i.state === "ready")) {
   }
   busy = false; stage.hot = false; pct.hidden = true; pair(); if (items.length) draw();
   const bad = items.filter(i => i.state === "err").length;
-  if (!stop && !bad && items.every(i => i.state === "done")) invert(true, B);
+  if (!stop && !bad && items.every(i => i.state === "done")) { finale(); invert(true, B); }
   else if (bad) toast(bad === 1 ? "Un archivo no se pudo convertir" : `${bad} archivos no se pudieron convertir`);
 }
 function save(bytes: Uint8Array | Blob, name: string) {
@@ -321,7 +324,7 @@ window.addEventListener("drop", async e => {
   const got = [...e.dataTransfer!.items].filter(i => i.kind === "file").map(i => ({ dir: i.webkitGetAsEntry?.(), file: i.getAsFile() }));
   const files = (await Promise.all(got.map(async g => g.dir?.isDirectory ? walk(g.dir as FileSystemDirectoryEntry) : g.file ? [g.file] : []))).flat();
   if (busy) return toast("Espera a que termine la conversión actual");
-  files.length ? add(files) : toast("La carpeta no tiene archivos que se puedan convertir");
+  files.length ? add(files, e.clientX, e.clientY) : toast("La carpeta no tiene archivos que se puedan convertir");
 });
 window.addEventListener("paste", e => { const f = [...(e.clipboardData?.files ?? [])]; if (f.length && !busy) add(f); });
 window.addEventListener("beforeunload", e => { if (busy) e.preventDefault(); });
@@ -335,7 +338,7 @@ $("#cats").append(...GROUPS.map((g, i) => {
 }));
 const cnt = $("#count"), t0 = performance.now(), fmt = (n: number) => n.toLocaleString("es", { useGrouping: "always" } as any);
 (function up(now: number) { const k = calm.matches ? 1 : Math.min(1, Math.max(0, now - t0) / 1800); cnt.textContent = fmt(Math.round(COUNT * (1 - (1 - k) ** 4))); if (k < 1) requestAnimationFrame(up); })(t0);
-await document.fonts.load('700 20px "Tektur"').catch(() => {});
+await Promise.all(['750 100px Tektur', '900 20px Archivo'].map(f => document.fonts.load(f))).catch(() => {});
 stage = new Stage($<HTMLCanvasElement>("#stage"), [A.querySelector(".area")!, B.querySelector(".area")!]);
 pair(); idle();
 // Apertura: la pantalla roja se pliega hasta convertirse en la línea del primer formato, y de esa línea suben las letras.

@@ -1,10 +1,9 @@
 // El escenario: los dos formatos escritos con píxeles que viajan del origen al destino.
-import { cells, width } from "./glyphs";
-
 interface Slots { x: Float32Array; y: Float32Array; n: number; cell: number }
 const EMPTY: Slots = { x: new Float32Array(), y: new Float32Array(), n: 0, cell: 6 };
 const MAX = 3000, FAR = { x: -1e4, y: -1e4 };
 const ease = (k: number) => (k < 0.5 ? 8 * k ** 4 : 1 - (-2 * k + 2) ** 4 / 2);
+const WIDTHS = ["normal", "semi-condensed", "condensed"];
 const arr = () => new Float32Array(MAX);
 
 export class Stage {
@@ -12,13 +11,13 @@ export class Stage {
   hot = false;
   private g: CanvasRenderingContext2D;
   private a = EMPTY; private b = EMPTY; private n = 0;
-  // cada píxel vuela de (ax, ay) a (tx, ty); (ox, oy) es el empujón del cursor
+  // en la entrada cada píxel vuela de (ax, ay) a (tx, ty); (vx, vy) es su velocidad fuera de la entrada
   private x = arr(); private y = arr(); private ax = arr(); private ay = arr(); private tx = arr(); private ty = arr();
-  private ox = arr(); private oy = arr(); private t0 = arr(); private len = arr();
+  private vx = arr(); private vy = arr(); private t0 = arr(); private len = arr();
   private side = new Uint8Array(MAX); private seed = Float32Array.from({ length: MAX }, () => Math.random());
   private w = 0; private h = 0; private clock = 0; private last = 0; private drawn = false; private hidden = true; private ghost = 0;
-  private words = ["", ""]; private p = 0; private goal = 0; private phase = 3; private pull = 0;
-  private mouse = FAR; private held = false; private box = { x: 0, y: 0 };
+  private words = ["", ""]; private p = 0; private goal = 0; private phase = 3;
+  private mouse = FAR; private held = false;
   private layer = document.createElement("canvas"); private stale = true; private tint = "";
   private still = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -42,9 +41,14 @@ export class Stage {
   set(a: string, b: string) { if (a === this.words[0] && b === this.words[1]) return; this.words = [a, b]; this.layout(); }
   progress(p: number, now = false) { this.goal = p; if (now) this.p = p; this.drawn = false; }
   repaint() { this.drawn = false; }
-  drag(on: boolean, x = 0, y = 0) { if (on && !this.held && this.pull < 0.01) this.box = { x, y }; this.held = on; this.mouse = on ? { x, y } : FAR; }
+  drag(on: boolean, x = 0, y = 0) { this.held = on; this.mouse = on ? { x, y } : FAR; }
   /** La franja diagonal pasa ahora mismo, como remate de una acción. */
   sweep() { this.phase = 0; }
+  /** Empuja los píxeles hacia fuera desde un punto; luego vuelven solos. */
+  burst(x: number, y: number, force = 26) {
+    if (this.still.matches) return;
+    for (let i = 0; i < this.n; i++) { const dx = this.x[i]! - x, dy = this.y[i]! - y, d = Math.hypot(dx, dy) + 30, f = force * (0.4 + this.seed[i]!) * Math.min(1, 420 / d); this.vx[i]! += (dx / d) * f; this.vy[i]! += (dy / d) * f; }
+  }
   /** Entrada: las letras se levantan desde una línea horizontal, columna a columna. */
   rise(line?: number) {
     this.hidden = false; this.drawn = false;
@@ -60,30 +64,49 @@ export class Stage {
   }
   /** Reparte los n píxeles entre los huecos de una palabra sin dejar ninguno vacío. */
   private slot(i: number, s: Slots) { return Math.min(s.n - 1, Math.floor((i * s.n) / this.n)); }
+  private pen = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+  private font(size: number, width: string) { const g = this.pen as any; g.font = `750 ${size}px Tektur, "Arial Black", sans-serif`; g.fontStretch = width; g.letterSpacing = `${size * 0.01}px`; }
+  /** Alto de mayúscula que cabe en el hueco con la letra más estrecha. */
+  private fit(word: string, r: DOMRect) {
+    this.font(200, "condensed");
+    const cap = this.pen.measureText("H").actualBoundingBoxAscent;
+    return Math.min(r.height * 0.74, r.width * 0.46, 250, (cap * r.width * 0.97) / this.pen.measureText(word).width);
+  }
+  private sample(word: string, r: DOMRect, high: number): Slots {
+    // el alto es un número entero de píxeles, para que los bordes de arriba y abajo queden limpios
+    const rows = Math.max(14, Math.min(25, Math.round(high / 7))), g = this.pen;
+    let cell = Math.max(3, Math.floor(high / rows)), pts: { x: number; y: number; o: number }[] = [];
+    for (;; cell++) {
+      const ch = Math.max(cell * 8, Math.floor(high / cell) * cell);
+      this.font(200, "normal"); const size = (200 * ch) / g.measureText("H").actualBoundingBoxAscent;
+      const w = WIDTHS.find(w => { this.font(size, w); return g.measureText(word).width <= r.width * 0.97; }) ?? "condensed";
+      this.font(size, w);
+      const c = g.canvas; c.width = Math.ceil(g.measureText(word).width) + cell * 2; c.height = ch + cell * 3;
+      this.font(size, w); g.fillStyle = "#000"; g.fillText(word, 0, ch);
+      const px = g.getImageData(0, 0, c.width, c.height).data, left = Math.round(r.left), top = Math.round(r.top + (r.height - ch) / 2);
+      const full = (x0: number, y0: number) => { let hit = 0; for (let v = 0; v < 4; v++) for (let u = 0; u < 4; u++) { const x = (x0 + ((u + 0.5) * cell) / 4) | 0, y = (y0 + ((v + 0.5) * cell) / 4) | 0; if (x < c.width && y < c.height && px[(y * c.width + x) * 4 + 3]! > 120) hit++; } return hit >= 8; };
+      pts = [];
+      // orden de izquierda a derecha con algo de azar: así el avance se lee como un barrido
+      for (let y = 0; y < c.height; y += cell) for (let x = 0; x < c.width; x += cell) if (full(x, y)) pts.push({ x: left + x + cell / 2, y: top + y + cell / 2, o: x + this.seed[pts.length % MAX]! * cell * 9 });
+      if (pts.length <= MAX) break;
+    }
+    pts.sort((p, q) => p.o - q.o);
+    return { x: Float32Array.from(pts, p => p.x), y: Float32Array.from(pts, p => p.y), n: pts.length, cell };
+  }
   private layout() {
     if (!this.areas || !this.words[0]) return;
     const [A, B] = this.words.map(w => w || "?") as [string, string], ra = this.areas[0].getBoundingClientRect(), rb = this.areas[1].getBoundingClientRect();
     if (ra.width < 40 || ra.height < 20) return;
-    // Las dos palabras comparten altura y tamaño de píxel; cada una ensancha sus bloques hasta donde quepa.
-    const tall = Math.min(ra.height * 0.8, 230), k = Math.max(2, Math.min(5, Math.floor(tall / 30))), gap = Math.max(1, Math.round(k * 0.4)), thin = Math.max(2, k - 1);
-    const room = Math.min(ra.width, rb.width), need = Math.max(width(A, thin, gap), width(B, thin, gap));
-    const cell = Math.max(2, Math.floor(Math.min(tall / (5 * k), room / need)));
-    const make = (word: string, r: DOMRect): Slots => {
-      let kx = thin; while (kx < k + 1 && width(word, kx + 1, gap) * cell <= r.width) kx++;
-      const top = Math.round(r.top + (r.height - 5 * k * cell) / 2), left = Math.round(r.left);
-      // orden de izquierda a derecha con algo de azar: así el avance se lee como un barrido
-      const pts = cells(word, kx, k, gap).map(([x, y], i) => ({ x: left + (x + 0.5) * cell, y: top + (y + 0.5) * cell, o: x + this.seed[(i * 7) % MAX]! * k * 1.6 })).sort((p, q) => p.o - q.o).slice(0, MAX);
-      return { x: Float32Array.from(pts, p => p.x), y: Float32Array.from(pts, p => p.y), n: pts.length, cell };
-    };
-    this.a = make(A, ra); this.b = make(B, rb);
+    // Las dos palabras comparten altura: manda la que menos puede crecer, con un margen para nombres muy largos.
+    const ha = this.fit(A, ra), hb = this.fit(B, rb), low = Math.min(ha, hb), same = Math.max(ha, hb) > low * 1.7 ? low * 1.3 : low;
+    this.a = this.sample(A, ra, Math.min(ha, same)); this.b = this.sample(B, rb, Math.min(hb, same));
     const old = this.n, n = Math.max(this.a.n, this.b.n);
-    for (let i = old; i < n; i++) if (old) { const j = Math.floor((i * old) / n); this.x[i] = this.x[j]!; this.y[i] = this.y[j]!; this.side[i] = this.side[j]!; }
+    for (let i = old; i < n; i++) if (old) { const j = Math.floor((i * old) / n); this.x[i] = this.x[j]!; this.y[i] = this.y[j]!; this.vx[i] = this.vy[i] = 0; this.len[i] = 0; this.side[i] = this.side[j]!; }
     this.n = n; this.drawn = false; this.stale = true;
-    const cut = this.p * n;
     for (let i = 0; i < n; i++) {
-      const to = i < cut ? 1 : 0, s = to ? this.b : this.a, j = this.slot(i, s); this.side[i] = to;
-      if (this.hidden) { this.x[i] = s.x[j]!; this.y[i] = s.y[j]!; }
-      this.fly(i, s.x[j]!, s.y[j]!, this.hidden ? 0 : (i / n) * 260, this.hidden ? 1 : 620 + this.seed[i]! * 160);
+      const to = i < this.p * n ? 1 : 0, s = to ? this.b : this.a, j = this.slot(i, s);
+      this.tx[i] = s.x[j]!; this.ty[i] = s.y[j]!;
+      if (this.hidden) { this.x[i] = s.x[j]!; this.y[i] = s.y[j]!; this.side[i] = to; }
     }
   }
 
@@ -91,10 +114,10 @@ export class Stage {
     requestAnimationFrame(this.frame);
     const still = this.still.matches;
     if (still && this.drawn) return;
-    const ms = Math.min(1000, now - this.last || 16), dt = ms / 16.67; this.last = now; this.clock += ms;
+    const ms = Math.min(1000, now - this.last || 16), dt = Math.min(2.2, ms / 16.67); this.last = now; this.clock += ms;
     this.p = still ? this.goal : this.p + (this.goal - this.p) * Math.min(1, 0.09 * dt);
     if (Math.abs(this.goal - this.p) < 0.002) this.p = this.goal;
-    const { g, a, b, n, x, y, ox, oy, seed, side, clock } = this;
+    const { g, a, b, n, x, y, vx, vy, seed, side, clock } = this;
     g.clearRect(0, 0, this.w, this.h);
     if (this.hidden || !a.n || !b.n) return;
     const color = getComputedStyle(document.body).color;
@@ -104,42 +127,44 @@ export class Stage {
       this.stale = false;
       const l = this.layer, q = l.getContext("2d")!; l.width = this.c.width; l.height = this.c.height;
       q.scale(l.width / this.w, l.height / this.h); q.fillStyle = color;
-      for (const s of [a, b]) { const d = Math.max(1, Math.round(s.cell * 0.26)), o = d / 2; for (let i = 0; i < s.n; i++) q.fillRect(Math.round(s.x[i]! - o), Math.round(s.y[i]! - o), d, d); }
+      for (const s of [a, b]) { const d = Math.max(2, Math.round(s.cell * 0.3)), o = d / 2; for (let i = 0; i < s.n; i++) q.fillRect(Math.round(s.x[i]! - o), Math.round(s.y[i]! - o), d, d); }
     }
     this.ghost = still ? 1 : Math.min(1, this.ghost + ms / 900);
     g.globalAlpha = this.ghost; g.drawImage(this.layer, 0, 0, this.w, this.h); g.globalAlpha = 1;
     g.fillStyle = color;
     this.phase = (this.phase + (ms / 1000) * (this.hot ? 2.6 : 1)) % 6;
-    const band = (this.phase / 1.9) * (this.w + this.h * 0.5 + 320) - 160, cut = this.p * n, damp = Math.pow(0.8, dt), { x: mx, y: my } = this.mouse;
-    // al arrastrar un archivo los píxeles forman un marco cuadrado que sigue al cursor
-    this.pull += ((this.held ? 1 : 0) - this.pull) * Math.min(1, 0.1 * dt);
-    if (this.pull < 0.002) this.pull = 0;
-    if (this.held) { const f = Math.min(1, 0.2 * dt); this.box.x += (mx - this.box.x) * f; this.box.y += (my - this.box.y) * f; }
+    const band = (this.phase / 1.9) * (this.w + this.h * 0.5 + 320) - 160, cut = this.p * n, damp = Math.pow(0.84, dt), { x: mx, y: my } = this.mouse;
     for (let i = 0; i < n; i++) {
-      const to = i < cut ? 1 : 0, s = to ? b : a;
-      if (side[i] !== to) { side[i] = to; const j = this.slot(i, s); this.fly(i, s.x[j]!, s.y[j]!, seed[i]! * 180, 720 + seed[(i * 7) % MAX]! * 260); }
-      const tx = this.tx[i]!, ty = this.ty[i]!, k = still ? 1 : Math.max(0, Math.min(1, (clock - this.t0[i]!) / this.len[i]!));
-      let z = s.cell - 1, px = tx, py = ty;
-      if (k < 1) {
-        const e = ease(k), dx = tx - this.ax[i]!, dy = ty - this.ay[i]!, mid = Math.sin(Math.PI * k);
-        // los viajes largos se abren en abanico y los píxeles se afinan a mitad de camino
-        px = this.ax[i]! + dx * e; py = this.ay[i]! + dy * e + mid * (seed[i]! - 0.5) * Math.min(150, Math.abs(dx) * 0.28); z *= 1 - 0.45 * mid;
-      }
-      x[i] = px; y[i] = py;
-      if (!still) {
-        const near = Math.abs(tx + ty * 0.5 - band); if (near < 80) z *= 1 - 0.4 * (1 - near / 80);
-        const ux = px - mx, uy = py - my, d = Math.hypot(ux, uy) + 0.01;
-        if (!this.held && d < 80) { const f = (1 - d / 80) * 2.6 * dt; ox[i]! += (ux / d) * f; oy[i]! += (uy / d) * f; }
-        ox[i]! *= damp; oy[i]! *= damp; if (Math.abs(ox[i]!) + Math.abs(oy[i]!) < 0.05) ox[i] = oy[i] = 0;
-        px += ox[i]!; py += oy[i]!;
-        if (this.pull) {
-          const q = Math.max(0, Math.min(1, this.pull * 1.5 - seed[i]! * 0.5)), rows = 4, step = s.cell + 1, half = 96 + (i % rows) * step, u = ((i / n) * 4 + clock / 9000) % 4, e = (u % 1) * 2 - 1, m = u | 0;
-          const fx = m === 0 ? e : m === 1 ? 1 : m === 2 ? -e : -1, fy = m === 0 ? -1 : m === 1 ? e : m === 2 ? 1 : -e;
-          px += (this.box.x + Math.round((fx * half) / step) * step - px) * q; py += (this.box.y + Math.round((fy * half) / step) * step - py) * q;
+      const to = i < cut ? 1 : 0, s = to ? b : a, j = this.slot(i, s), tx = s.x[j]!, ty = s.y[j]!, full = s.cell - 1;
+      let z = full, speed = 0;
+      if (this.len[i] && !still) {
+        // entrada: trayecto limpio desde la línea hasta su sitio
+        const k = Math.max(0, Math.min(1, (clock - this.t0[i]!) / this.len[i]!)), e = ease(k);
+        x[i] = this.ax[i]! + (tx - this.ax[i]!) * e; y[i] = this.ay[i]! + (ty - this.ay[i]!) * e; z *= 1 - 0.45 * Math.sin(Math.PI * k); side[i] = to;
+        if (k === 1 || this.held) { this.len[i] = 0; vx[i] = vy[i] = 0; }
+      } else if (still) { x[i] = tx; y[i] = ty; vx[i] = vy[i] = 0; side[i] = to; }
+      else {
+        // al cambiar de palabra cada píxel sale despedido un poco distinto
+        if (side[i] !== to) { side[i] = to; const k = 0.5 + seed[i]!; vx[i]! += (seed[(i * 7) % MAX]! - 0.5) * 16 * k; vy[i]! += (seed[(i * 13) % MAX]! - 0.5) * 34 * k; }
+        const k = 0.012 + seed[i]! * 0.016, dx = x[i]! - mx, dy = y[i]! - my, d = Math.hypot(dx, dy) + 0.01;
+        if (this.held) {
+          // al arrastrar un archivo, todo orbita alrededor del cursor
+          const ring = 90 + seed[i]! * 190, f = (ring - d) * 0.006;
+          vx[i]! += ((dx / d) * f - (dy / d) * 0.75) * dt; vy[i]! += ((dy / d) * f + (dx / d) * 0.75) * dt;
+        } else {
+          vx[i]! += (tx - x[i]!) * k * dt; vy[i]! += (ty - y[i]!) * k * dt;
+          if (d < 95) { const f = (1 - d / 95) * 2.4 * dt; vx[i]! += (dx / d) * f; vy[i]! += (dy / d) * f; }
         }
+        vx[i]! *= damp; vy[i]! *= damp; x[i]! += vx[i]! * dt; y[i]! += vy[i]! * dt;
+        speed = Math.abs(vx[i]!) + Math.abs(vy[i]!); z *= 1 - Math.min(0.5, speed * 0.035);
       }
-      z = Math.max(1, Math.round(z));
-      g.fillRect(Math.round(px - z / 2), Math.round(py - z / 2), z, z);
+      if (!still) { const near = Math.abs(tx + ty * 0.5 - band); if (near < 90) z *= 1 - 0.45 * (1 - near / 90); }
+      if (speed < 0.4 && Math.abs(tx - x[i]!) + Math.abs(ty - y[i]!) < 0.6) { z = Math.max(1, Math.round(z)); g.fillRect(Math.round(tx - z / 2), Math.round(ty - z / 2), z, z); }
+      else {
+        g.fillRect(x[i]! - z / 2, y[i]! - z / 2, z, z);
+        // estela de los más rápidos
+        if (speed > 7) for (let k = 1; k < 3; k++) { const q = z * (1 - k * 0.3); g.fillRect(x[i]! - vx[i]! * k * 1.1 - q / 2, y[i]! - vy[i]! * k * 1.1 - q / 2, q, q); }
+      }
     }
     this.drawn = true;
   };
